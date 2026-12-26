@@ -226,7 +226,10 @@ async def backtest_cmd(u,ctx): await reply(u,lambda:backtest(sym(u.effective_cha
 async def journal_cmd(u,ctx):
     if not u.message: return
     r=await asyncio.to_thread(analyze,"4h",sym(u.effective_chat.id))
-    DB["journal"].append({"t":datetime.now(timezone.utc).isoformat(),"text":r["text"]}); save()
+    key=r.get("key",r["text"])
+    if any(x.get("key")==key for x in DB["journal"]):
+        await u.message.reply_text("📓 Already saved, no duplicate\n\n"+r["text"]); return
+    DB["journal"].append({"t":datetime.now(timezone.utc).isoformat(),"key":key,"text":r["text"]}); save()
     await u.message.reply_text("📓 Saved\n\n"+r["text"])
 async def stats_cmd(u,ctx):
     if u.message: await u.message.reply_text(f"📊 Journal {len(DB['journal'])} Subs {len(SUBSCRIBERS)}")
