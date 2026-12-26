@@ -8,33 +8,32 @@ VALID_TF = {"4h", "1d"}
 SUBSCRIBERS = set()
 LAST_ALERT = {}
 
-# ---------- DATA ----------
+# ---------- DATA: NO BINANCE (451 BLOCK) ----------
 def live_price():
-    for url, parse, name in [
-        ("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT",
-         lambda j: float(j["price"]), "Binance"),
-        ("https://api.coinbase.com/v2/prices/BTC-USD/spot",
-         lambda j: float(j["data"]["amount"]), "Coinbase"),
-    ]:
-        try:
-            r = requests.get(url, timeout=8); r.raise_for_status()
-            return parse(r.json()), name
-        except Exception:
-            continue
+    try:
+        r = requests.get("https://api.coinbase.com/v2/prices/BTC-USD/spot", timeout=8)
+        r.raise_for_status()
+        return float(r.json()["data"]["amount"]), "Coinbase"
+    except Exception:
+        pass
     r = requests.get("https://api.kraken.com/0/public/Ticker",
                      params={"pair": "XBTUSD"}, timeout=8)
     r.raise_for_status()
     return float(list(r.json()["result"].values())[0]["c"][0]), "Kraken"
 
 def klines(tf="4h", limit=300):
-    r = requests.get("https://api.binance.com/api/v3/klines",
-        params={"symbol": "BTCUSDT", "interval": tf, "limit": limit}, timeout=10)
+    interval = {"4h": 240, "1d": 1440}[tf]
+    r = requests.get("https://api.kraken.com/0/public/OHLC",
+        params={"pair": "XBTUSD", "interval": interval}, timeout=10)
     r.raise_for_status()
     data = r.json()
-    if not isinstance(data, list) or len(data) < 50:
-        raise ValueError("Bad candle data from Binance")
-    c = [{"o": float(x[1]), "h": float(x[2]), "l": float(x[3]),
-          "c": float(x[4]), "t": int(x[0])} for x in data]
+    if data.get("error"):
+        raise ValueError(f"Kraken error: {data['error']}")
+    rows = list(data["result"].values())[0]
+    if len(rows) < 50:
+        raise ValueError("Bad candle data from Kraken")
+    c = [{"t": int(x[0])*1000, "o": float(x[1]), "h": float(x[2]),
+          "l": float(x[3]), "c": float(x[4])} for x in rows[-limit:]]
     return c[:-1]  # closed candles only
 
 def atr(c, n=14):
@@ -72,7 +71,7 @@ def find_fvg(c, direction, after_i, zone):
     for i in range(len(c)-1, max(2, after_i), -1):
         a, d, m = c[i-2], c[i], c[i-1]
         if abs(m["c"]-m["o"]) <= 0.5*((m["h"]-m["l"]) or 1):
-            continue  # no displacement = no MSS FVG
+            continue
         if direction=="SELL" and a["l"] > d["h"]:
             top, bottom = a["l"], d["h"]
             if any(x["h"] >= top for x in c[i+1:]): continue
@@ -134,7 +133,7 @@ def analyze(tf="4h"):
     rr = abs(tp2-entry)/abs(entry-sl) if entry!=sl else 0
     verdict = "🔥 BANK SWING SETUP" if score>=80 and rr>=2 else "⏳ WAIT"
 
-    text=(f"🏦 V195 SWING A+B {tf}\n💰 ${price:,.2f} ({src} {now})\n"
+    text=(f"🏦 V195.1 SWING A+B {tf}\n💰 ${price:,.2f} ({src} {now})\n"
           f"🌍 1D Bias: {htf} {'✅' if htf_ok else '❌ conflict'}\n"
           f"📐 B {direction}: {label}\n"
           f"Zone ${zone[0]:,.0f}-${zone[1]:,.0f} | "
@@ -153,23 +152,34 @@ async def reply(u, fn):
 
 async def start(u:Update,ctx:ContextTypes.DEFAULT_TYPE):
     SUBSCRIBERS.add(u.effective_chat.id)
-    await u.message.reply_text("🔥 V195 SWING BANK BOT 4H\n/banksetup\n/price\n/alert\n/risk 1000 1")
+    await u.message.reply_text("🔥 V195.1 SWING BANK BOT 4H\n/banksetup\n/price\n/alert\n/risk 1000 1")
+
 async def price_cmd(u:Update,ctx:ContextTypes.DEFAULT_TYPE):
-    await reply(u, lambda: f"💰 BTC ${live_price()[0]:,.2f} ({live_price()[1]})")
+    def f():
+        p, s = live_price()
+        return f"💰 BTC ${p:,.2f} ({s})"
+    await reply(u, f)
+
 async def banksetup(u:Update,ctx:ContextTypes.DEFAULT_TYPE):
     tf=ctx.args[0].lower() if ctx.args else "4h"
     await reply(u, lambda: analyze(tf)["text"])
+
 async def alert_cmd(u:Update,ctx:ContextTypes.DEFAULT_TYPE):
     cid=u.effective_chat.id
-    if cid in SUBSCRIBERS: SUBSCRIBERS.discard(cid); await u.message.reply_text("🔕 Alert OFF")
-    else: SUBSCRIBERS.add(cid); await u.message.reply_text("🔔 Alert ON: 4H score 80+")
+    if cid in SUBSCRIBERS:
+        SUBSCRIBERS.discard(cid); await u.message.reply_text("🔕 Alert OFF")
+    else:
+        SUBSCRIBERS.add(cid); await u.message.reply_text("🔔 Alert ON: 4H score 80+")
+
 async def risk_cmd(u:Update,ctx:ContextTypes.DEFAULT_TYPE):
     try:
         bal=float(ctx.args[0]); pct=float(ctx.args[1]) if len(ctx.args)>1 else 1
+        if bal<=0 or pct<=0 or pct>10: raise ValueError
     except Exception:
         await u.message.reply_text("Use: /risk 1000 1"); return
     r=await asyncio.to_thread(analyze,"4h")
-    if "entry" not in r: await u.message.reply_text(r["text"]); return
+    if "entry" not in r:
+        await u.message.reply_text(r["text"]); return
     risk_usd=bal*pct/100; dist=abs(r["entry"]-r["sl"])
     qty=risk_usd/dist if dist else 0
     await u.message.reply_text(f"{r['text']}\n\n⚠️ Risk ${risk_usd:,.2f} ({pct}%)\n📦 Size: {qty:.4f} BTC")
@@ -193,6 +203,6 @@ def main():
         app.add_handler(CommandHandler(n,f))
     if app.job_queue:
         app.job_queue.run_repeating(auto_alert, interval=900, first=30)
-    print("V195 LIVE"); app.run_polling()
+    print("V195.1 LIVE - KRAKEN CANDLES"); app.run_polling()
 
 if __name__=="__main__": main()
