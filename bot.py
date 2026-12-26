@@ -126,7 +126,7 @@ def analyze(tf="4h",symbol="BTC"):
           f"A+B: {label} + FVG ${fvg['bottom']:,.2f}-${fvg['top']:,.2f} | 1D {htf}\n⭐ {score}/100 {verdict}\n\nSL ${sl:,.2f}\nTP1 ${tp1:,.2f} RR 1:{rr1:.1f}\nTP2 ${tp2:,.2f} extension")
     return {"score":score,"direction":direction,"entry":entry,"sl":sl,"in_zone":at_entry and in_zone,"key":f"{symbol}-{tf}-{direction}-{round(entry,2)}-{c[-1]['t']}","text":text}
 def backtest(symbol="BTC"):
-    c=klines("4h",symbol); wins=losses=0; seen=set()
+    c=klines("4h",symbol); wins=losses=0; seen=set(); lines=[]
     for i in range(80,len(c)-20):
         w=c[:i]; price=w[-1]["c"]; s=setup_b(w,price)
         if not s: continue
@@ -136,18 +136,27 @@ def backtest(symbol="BTC"):
         if not fvg: continue
         key=(direction,round(fvg["mid"],2))
         if key in seen: continue
-        seen.add(key); sl=fvg["top"]+atr(w)*0.25 if direction=="SELL" else fvg["bottom"]-atr(w)*0.25
-        tp=zone[0] if direction=="SELL" else zone[1]; filled=False
+        seen.add(key)
+        sl=fvg["top"]+atr(w)*0.25 if direction=="SELL" else fvg["bottom"]-atr(w)*0.25
+        tp=zone[0] if direction=="SELL" else zone[1]
+        if (direction=="SELL" and price>=sl) or (direction=="BUY" and price<=sl): continue
+        avg=sum(x["v"] for x in w[-21:-1])/20
+        vol=w[-1]["v"]/avg if avg else 0
+        filled=False; result="OPEN"
         for x in c[i:i+30]:
             if not filled:
                 if x["l"]<=fvg["mid"]<=x["h"]: filled=True
                 else: continue
-            if direction=="SELL" and x["h"]>=sl: losses+=1; break
-            if direction=="SELL" and x["l"]<=tp: wins+=1; break
-            if direction=="BUY" and x["l"]<=sl: losses+=1; break
-            if direction=="BUY" and x["h"]>=tp: wins+=1; break
+            if direction=="SELL" and x["h"]>=sl: result="LOSS"; losses+=1; break
+            if direction=="SELL" and x["l"]<=tp: result="WIN"; wins+=1; break
+            if direction=="BUY" and x["l"]<=sl: result="LOSS"; losses+=1; break
+            if direction=="BUY" and x["h"]>=tp: result="WIN"; wins+=1; break
+        if not filled: result="NO FILL"
+        day=datetime.fromtimestamp(w[-1]["t"]/1000,timezone.utc).strftime("%d %b")
+        lines.append(f"{'✅' if result=='WIN' else '❌' if result=='LOSS' else '⏳'} {day} {direction} E{fvg['mid']:,.0f} SL{sl:,.0f} TP{tp:,.0f} RSI{rsi(w):.0f} Volx{vol:.2f} {result}")
     t=wins+losses
-    return f"🧪 Backtest {symbol} Trades {t} W{wins} L{losses} {wins/t*100:.1f}%" if t else "🧪 No completed setup"
+    head=f"🧪 V206 Backtest {symbol}\nTrades {t} W{wins} L{losses} {wins/t*100:.1f}%" if t else "🧪 No completed setup"
+    return head+"\n\n"+"\n".join(lines[-10:]) if lines else head
 def feat_fomo():
     try:
         v=requests.get("https://api.alternative.me/fng/?limit=1",timeout=8).json()["data"][0]
