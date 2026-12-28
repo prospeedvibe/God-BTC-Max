@@ -277,6 +277,7 @@ async def auto_alert(ctx):
 async def post_init(app):
     names=["start","ab","entry","btc","eth","sol","price","symbol","analyze","signals","premium","pay","fomo","bank","whale","trend","liquidity","levels","sniper","killzone","backtest","journal","stats","risk","autotrade","lot","mt5","connect","banksetup","alert","help"]
     await app.bot.set_my_commands([BotCommand(n,n) for n in names]) 
+    API_SRC="""
     def api_handle(h):
     from urllib.parse import urlparse,parse_qs
     u=urlparse(h.path);q=parse_qs(u.query);p=u.path.strip("/").split("/")
@@ -293,7 +294,11 @@ async def post_init(app):
                 data={"symbol":s,"price":live_price(s)[0],"locked":True,"status":"WAIT"}
     b=json.dumps(data,default=str).encode()
     h.send_response(200);h.send_header("Content-Type","application/json")
-    h.send_header("Access-Control-Allow-Origin","*");h.end_headers();h.wfile.write(b)
+    h.send_header("Access-Control-Allow-Origin","*");h.end_headers();h.wfile.write(b) 
+    """
+API_SRC=API_SRC.split(chr(10),2)[3]
+def api_handle(h): exec(API_SRC,globals(),{"h":h})
+
 def main():
     if not TOKEN: raise SystemExit("❌ BOT_TOKEN no set")
     app=Application.builder().token(TOKEN).post_init(post_init).build()
