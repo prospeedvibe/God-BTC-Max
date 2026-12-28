@@ -5,6 +5,7 @@ from telegram import Update, BotCommand
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
 class Health(BaseHTTPRequestHandler):
     def do_GET(self):
+        api_handle(self); return
         self.send_response(200); self.end_headers(); self.wfile.write(b"V205 LIVE")
     def log_message(self,*a): pass
 threading.Thread(target=lambda:HTTPServer(("0.0.0.0",int(os.environ.get("PORT",10000))),Health).serve_forever(),daemon=True).start()
