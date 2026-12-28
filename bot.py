@@ -275,7 +275,24 @@ async def auto_alert(ctx):
         save()
 async def post_init(app):
     names=["start","ab","entry","btc","eth","sol","price","symbol","analyze","signals","premium","pay","fomo","bank","whale","trend","liquidity","levels","sniper","killzone","backtest","journal","stats","risk","autotrade","lot","mt5","connect","banksetup","alert","help"]
-    await app.bot.set_my_commands([BotCommand(n,n) for n in names])
+    await app.bot.set_my_commands([BotCommand(n,n) for n in names]) 
+    def api_handle(h):
+    from urllib.parse import urlparse,parse_qs
+    u=urlparse(h.path);q=parse_qs(u.query);p=u.path.strip("/").split("/")
+    data={"app":"One Entry AI","status":"ok"}
+    if len(p)==3 and p[0]=="api":
+        s=p[2].upper() if p[2].upper() in PAIRS else "BTC"
+        if p[1]=="price":
+            data={"symbol":s,"price":live_price(s)[0],"locked":False}
+        elif p[1]=="signal":
+            uid=int(q.get("uid",["0"])[0] or 0)
+            if uid in PREMIUM_IDS:
+                data={"symbol":s,"locked":False,"signal":analyze(s)}
+            else:
+                data={"symbol":s,"price":live_price(s)[0],"locked":True,"status":"WAIT"}
+    b=json.dumps(data,default=str).encode()
+    h.send_response(200);h.send_header("Content-Type","application/json")
+    h.send_header("Access-Control-Allow-Origin","*");h.end_headers();h.wfile.write(b)
 def main():
     if not TOKEN: raise SystemExit("❌ BOT_TOKEN no set")
     app=Application.builder().token(TOKEN).post_init(post_init).build()
