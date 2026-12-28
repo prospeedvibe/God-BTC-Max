@@ -296,7 +296,7 @@ async def post_init(app):
     h.send_response(200);h.send_header("Content-Type","application/json")
     h.send_header("Access-Control-Allow-Origin","*");h.end_headers();h.wfile.write(b) 
     """
-API_SRC=API_SRC.split(chr(10),2)[3]
+API_SRC=API_SRC.split(chr(10),2)[2]
 def api_handle(h): exec(API_SRC,globals(),{"h":h})
 
 def main():
