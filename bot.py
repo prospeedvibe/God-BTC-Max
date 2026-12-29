@@ -295,7 +295,7 @@ API_SRC="""
     b=json.dumps(data,default=str).encode()
     h.send_response(200);h.send_header("Content-Type","application/json")
     h.send_header("Access-Control-Allow-Origin","*");h.end_headers();h.wfile.write(b) 
-        h.end_headers();h.wfile.write(b);return True
+    h.end_headers();h.wfile.write(b) 
     """
 API_SRC="\n".join(x[4:] if x.startswith("    ") else x for x in API_SRC.split(chr(10),2)[2].split(chr(10)))
 def api_handle(h): exec(API_SRC,globals(),{"h":h})
