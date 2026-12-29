@@ -297,7 +297,7 @@ API_SRC="""
     h.send_header("Access-Control-Allow-Origin","*");h.end_headers();h.wfile.write(b) 
     h.end_headers();h.wfile.write(b)
     """
-API_SRC=API_SRC.split(chr(10),2)[2]
+API_SRC="\n".join(x[4:] if x.startswith("    ") else x for x in API_SRC.split(chr(10),2)[2].split(chr(10)))
 def api_handle(h): exec(API_SRC,globals(),{"h":h})
 
 def main():
