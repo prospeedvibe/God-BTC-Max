@@ -298,7 +298,9 @@ API_SRC="""
     h.end_headers();h.wfile.write(b) 
     """
 API_SRC="\n".join(x[4:] if x.startswith("    ") else x for x in API_SRC.split(chr(10),2)[2].split(chr(10)))
-def api_handle(h): exec(API_SRC,globals(),{"h":h})
+def api_handle(h):
+    if getattr(h,"_sent",0): return
+    h._sent=1; exec(API_SRC,globals(),{"h":h})
 
 def main():
     if not TOKEN: raise SystemExit("❌ BOT_TOKEN no set")
